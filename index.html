@@ -26,7 +26,7 @@
 
     /* Paper (currently tuned as smooth, frosted tracing paper; for
        fibrous mulberry try fibre 0.55 / thickness 0.3 / deckle 5 / opacity 0.9) */
-    --paper-opacity: 0.8;           /* how opaque the sheet is; lower = more see-through */
+    --paper-opacity: 1;             /* how opaque the sheet is; lower = more see-through */
     --paper-fiber-opacity: 0.07;    /* [svg] visibility of paper fibres, 0-1 */
     --paper-fiber-scale: 1;         /* [svg] fibre length: <1 longer/wispier, >1 shorter */
     --paper-thickness-variation: 0.08; /* [svg] patchy dense vs. thin areas, 0-1 */
@@ -40,8 +40,17 @@
     --shadow-ambient: 0.45;         /* wide soft shadow under the whole lamp, 0-1 */
 
     /* Light & atmosphere */
-    --glow-intensity: 1;            /* light transmitted through the paper when on, 0-1 */
-    --glow-spill: 0.55;             /* warm light bleeding onto wood and floor when on, 0-1 */
+    --glow-intensity: 0.96;         /* light transmitted through the paper when on, 0-1 */
+    --glow-spill: 0.8;              /* warm light bleeding onto wood when on, 0-1 */
+    --room-glow: 0.85;              /* warm light reaching the room behind the lamp, 0-1 */
+    --floor-light: 0.9;             /* pool of light (and post shadows) on the floor, 0-1 */
+    --bloom: 0.5;                   /* camera-like haze over the lit lamp, 0-1 */
+    --face-shading: 1;              /* light/shadow modelling on paper and wood faces, 0-1 */
+
+    /* Filament timing: a dull orange ember leads the white-hot light on the
+       way up and outlasts it on the way down. Swapped by .is-lit below. */
+    --ember-fade: 1.2s cubic-bezier(0.45, 0, 0.45, 1);
+    --light-fade: 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
     --film-grain: 0.035;            /* scene-wide noise overlay opacity (2-4% reads as film) */
   }
 
@@ -190,29 +199,60 @@
   .floor .shadow-ambient { opacity: var(--shadow-ambient); }
   .floor .shadow-contact { opacity: var(--shadow-contact); }
 
-  .lamp .floor-glow {
-    left: -30%;
-    top: 55%;
-    width: 160%;
-    height: 70%;
-    background: radial-gradient(closest-side, rgba(255, 196, 128, 0.42), rgba(255, 160, 90, 0.16) 45%, rgba(255, 140, 70, 0) 100%);
-    mix-blend-mode: screen;
+  /* Lit: the lamp is the light source, so the shadow under it lifts */
+  .floor .shadow-ambient { transition: opacity var(--light-fade); }
+  .stage.is-lit .floor .shadow-ambient { opacity: calc(var(--shadow-ambient) * 0.25); }
+
+  .floor .floor-lit {
     opacity: 0;
-    transition: opacity 0.8s ease;
-    z-index: 0;
+    transition: opacity var(--light-fade);
+  }
+  .stage.is-lit .floor .floor-lit { opacity: var(--floor-light); }
+
+  .stage.is-lit {
+    --ember-fade: 0.22s ease-out;
+    --light-fade: 0.75s cubic-bezier(0.3, 0, 0.15, 1) 0.09s;
   }
 
-  /* Ambient warm bloom behind the whole lamp — off by default */
+  /* Warm light reaching the room. Many stops approximating inverse-square
+     falloff, so there is no visible edge where the glow "ends". */
   .lamp .glow-ambient {
-    left: calc(50% + 15.30%);
-    top: calc(50% - 23.47%);
-    width: 337.6%;
-    height: 178.5%;
+    position: absolute;
+    left: 50%;
+    top: 54%;
+    width: 400%;
+    height: 330%;
     transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side,
+      rgba(255, 176, 100, 0.50) 0%, rgba(252, 164, 90, 0.36) 12%,
+      rgba(245, 150, 82, 0.235) 24%, rgba(235, 138, 78, 0.15) 36%,
+      rgba(222, 126, 76, 0.09) 49%, rgba(208, 116, 76, 0.048) 63%,
+      rgba(196, 108, 76, 0.02) 79%, rgba(190, 104, 76, 0) 100%);
     opacity: 0;
-    transition: opacity 0.8s ease;
+    transition: opacity var(--light-fade);
+    pointer-events: none;
     z-index: 0;
   }
+  .stage.is-lit .lamp .glow-ambient { opacity: var(--room-glow); }
+
+  /* Bloom: haze the bright paper throws over everything in front of it,
+     which is what makes the posts look backlit rather than pasted on. */
+  .lamp .bloom {
+    position: absolute;
+    left: -20%;
+    top: -12%;
+    width: 140%;
+    height: 135%;
+    background: radial-gradient(closest-side,
+      rgba(255, 190, 110, 0.42) 0%, rgba(255, 170, 90, 0.27) 35%,
+      rgba(255, 150, 75, 0.10) 65%, rgba(255, 140, 70, 0) 100%);
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity var(--light-fade);
+    pointer-events: none;
+    z-index: 5;
+  }
+  .stage.is-lit .lamp .bloom { opacity: var(--bloom); }
 
   /* Wooden frame — full structure */
   .lamp .frame {
@@ -239,12 +279,10 @@
   /* Static, filter-heavy layers are rasterised once and then only
      composited, so toggling/hover never re-runs the SVG filters. */
   .lamp .frame,
-  .lamp .top,
   .lamp .post-svg,
   .lamp .frame-front-svg,
   .lamp .paper-fill,
-  .lamp .paper-lit,
-  .lamp .top-lit {
+  .lamp .paper-lit {
     will-change: transform;
   }
 
@@ -312,32 +350,41 @@
     --sheen-y: 30%;
   }
 
-  /* Warm light from the shade bleeding onto nearby wood when lit */
+  /* Warm light from the shade on nearby wood when lit. The back frame faces
+     the glowing top sheet, so it catches the most. */
   .fx.wood-glow {
-    background: radial-gradient(ellipse 55% 48% at 50% 56%, rgba(255, 196, 130, 0.9), rgba(255, 150, 80, 0.35) 55%, rgba(255, 130, 60, 0) 100%);
+    background: radial-gradient(ellipse 52% 40% at 50% 30%, rgba(255, 170, 95, 0.75), rgba(240, 130, 60, 0.3) 60%, rgba(255, 130, 60, 0) 100%);
     mix-blend-mode: screen;
     opacity: 0;
-    transition: opacity 0.8s ease;
+    transition: opacity var(--light-fade);
   }
 
+  /* Side posts: only the inner edge, nearest the paper, catches light */
+  .frame-front .fx.wood-glow {
+    background:
+      radial-gradient(ellipse 3.4% 34% at 4.6% 57%, rgba(255, 165, 85, 0.8), rgba(255, 130, 55, 0) 100%),
+      radial-gradient(ellipse 3.4% 34% at 95.4% 57%, rgba(255, 165, 85, 0.8), rgba(255, 130, 55, 0) 100%);
+  }
+
+  /* Front posts stand between us and the light: dark in the middle, with
+     light wrapping round both edges */
   .post .fx.wood-glow {
-    background: linear-gradient(180deg, rgba(255, 190, 120, 0.25), rgba(255, 180, 110, 0.75) 45%, rgba(255, 150, 80, 0.2));
+    background: linear-gradient(90deg,
+      rgba(255, 158, 78, 0.6) 0%, rgba(120, 45, 14, 0.4) 14%, rgba(34, 9, 3, 0.5) 34%,
+      rgba(34, 9, 3, 0.5) 66%, rgba(120, 45, 14, 0.4) 86%, rgba(255, 158, 78, 0.6) 100%);
+    mix-blend-mode: normal;
   }
 
-  .stage.is-lit .fx.wood-glow,
-  .stage.is-lit .lamp .floor-glow {
-    opacity: var(--glow-spill);
-  }
+  .stage.is-lit .fx.wood-glow { opacity: var(--glow-spill); }
 
-  /* Rails in front of the lit shade are mostly backlit, so they only
-     catch a little of the spill. */
-  .stage.is-lit .frame-front .fx.wood-glow {
-    opacity: calc(var(--glow-spill) * 0.35);
-  }
+  /* Room light comes from the upper left, so right-hand faces fall into shade
+     and the edge between faces catches a thin highlight */
+  .wood-face { fill: #0d0302; opacity: calc(var(--face-shading) * 0.42); }
+  .wood-arris { stroke: #ffd9bd; stroke-width: 1.3; opacity: calc(var(--face-shading) * 0.14); }
 
   /* Top diamond cap */
-  .lamp .top,
-  .lamp .top-lit {
+  .lamp .top {
+    position: absolute;
     left: 11.83%;
     top: 10.67%;
     width: 76.60%;
@@ -373,33 +420,38 @@
     opacity: var(--paper-opacity);
   }
 
-  /* Light transmitted through the paper: brightest toward the bulb,
-     modulated by fibre density (built in fx-paperlit-*). Sits under the
-     artwork so ink stays dark against the glow, like real backlit ink. */
-  .lamp .paper-lit {
+  /* Lit paper, all under the artwork. .paper-ember is the dull orange of a
+     filament warming up or cooling down; .paper-lit is full light. Their
+     gradients are drawn in each face's own plane, brightest where the face
+     is nearest the bulb. .paper-shade is the shadow the frame drops on the
+     sheet; its .room-shade part only applies while the lamp is off. */
+  .lamp .paper-ember,
+  .lamp .paper-lit,
+  .lamp .paper-shade {
+    position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     height: 100%;
-  }
-
-  .lamp .paper-lit,
-  .lamp .top-lit {
-    position: absolute;
     pointer-events: none;
-    mix-blend-mode: screen;
-    opacity: 0;
-    transition: opacity 0.8s ease;
   }
 
-  .lamp .fibers-lit {
+  .lamp .paper-ember,
+  .lamp .paper-lit { opacity: 0; }
+  .lamp .paper-ember { transition: opacity var(--ember-fade); }
+  .lamp .paper-lit { transition: opacity var(--light-fade); }
+
+  .lamp .fibers-lit { mix-blend-mode: multiply; }
+
+  .lamp .paper-shade {
     mix-blend-mode: multiply;
+    opacity: var(--face-shading);
   }
+  .paper-shade .room-shade { transition: opacity var(--light-fade); }
+  .stage.is-lit .paper-shade .room-shade { opacity: 0; }
 
-  .stage.is-lit .lamp .paper-lit,
-  .stage.is-lit .lamp .top-lit {
-    opacity: var(--glow-intensity);
-  }
+  .stage.is-lit .lamp .paper-ember { opacity: 0.9; }
+  .stage.is-lit .lamp .paper-lit { opacity: var(--glow-intensity); }
 
   /* Flower / custom artwork, corner-pinned onto the panel's angled
      quad via warpToQuad() (see script) rather than a flat inset. */
@@ -409,27 +461,17 @@
     left: 0;
     top: 0;
     /* Unlit: dimmer, slightly muted -- mostly an opacity drop */
+    /* Ink soaks into the sheet, so the paper's light and shade show through */
+    mix-blend-mode: multiply;
     filter: saturate(0.75) blur(var(--ink-bleed));
-    opacity: 0.45;
-    transition: filter 0.3s ease, opacity 0.3s ease;
+    opacity: 0.6;
+    transition: opacity var(--light-fade);
   }
 
   /* Lit: natural full-strength ink, no added glow */
   .stage.is-lit .lamp .flower {
     filter: saturate(1) blur(var(--ink-bleed));
     opacity: 1;
-  }
-
-  /* Warm tint that washes over the top + both panels when lit */
-  .lamp .warm-lighting {
-    left: 2.42%;
-    top: 10.67%;
-    width: 95.15%;
-    height: 84.54%;
-    opacity: 0;
-    filter: blur(calc(var(--edge-softness) * 1px));
-    transition: opacity 0.8s ease;
-    z-index: 3;
   }
 
   /* Front corner posts — rendered above the glowing panels */
@@ -457,11 +499,6 @@
   .lamp .post-b {
     left: 54.00%;
     top: 37.61%;
-  }
-
-  .stage.is-lit .lamp .glow-ambient,
-  .stage.is-lit .lamp .warm-lighting {
-    opacity: 1;
   }
 
   /* ---------- Bottom-right "Design your own lamp shade" ---------- */
@@ -738,21 +775,6 @@
         <feMerge><feMergeNode in="sheetA"/><feMergeNode in="fibIn"/></feMerge>
       </filter>`;
 
-    // Lit: thin patches pass more light, thick fibre bundles show as darker
-    // threads, fine wisps catch the glow as lighter threads.
-    const paperLit = (id, seed) => `
-      <filter id="${id}" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
-        ${sheet(seed)}
-        <feColorMatrix in="cl" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${-3.2 * thickness} 0 0 0 ${0.55 + 1.6 * thickness}" result="thin"/>
-        <feComposite in="feather" in2="thin" operator="in" result="glow"/>
-        ${fibers(seed + 2)}
-        <feColorMatrix in="f1" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${-1.7 * fiberOpacity} 1" result="hole"/>
-        <feComposite in="glow" in2="hole" operator="in" result="glowF"/>
-        <feColorMatrix in="f2" type="matrix" values="0 0 0 0 1  0 0 0 0 .93  0 0 0 0 .78  0 0 0 ${0.8 * fiberOpacity} 0" result="wisp"/>
-        <feComposite in="wisp" in2="glow" operator="in" result="wispIn"/>
-        <feMerge><feMergeNode in="glowF"/><feMergeNode in="wispIn"/></feMerge>
-      </filter>`;
-
     // Fibre bundles silhouetted against the light (multiplied over the glow).
     const fiberLit = (id, seed) => `
       <filter id="${id}" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
@@ -787,9 +809,8 @@
       grain('fx-grain-pa', 51) + grain('fx-grain-pb', 67) +
       toneFilter('fx-tone', 5) + toneFilter('fx-tone-pa', 41) + toneFilter('fx-tone-pb', 83) +
       paper('fx-paper-l', 101) + paper('fx-paper-r', 131) + paper('fx-paper-t', 161) +
-      paperLit('fx-paperlit-l', 101) + paperLit('fx-paperlit-r', 131) + paperLit('fx-paperlit-t', 161) +
       fiberLit('fx-fiberlit-l', 101) + fiberLit('fx-fiberlit-r', 131) + fiberLit('fx-fiberlit-t', 161) +
-      blur('fx-blur-tight', 3 * Math.max(edge, 0.6)) + blur('fx-blur-wide', 26);
+      blur('fx-blur-tight', 3 * Math.max(edge, 0.6)) + blur('fx-blur-wide', 26) + blur('fx-blur-cast', 5);
   }
   buildLampFx();
   </script>
@@ -805,6 +826,36 @@
 
     <div class="lamp" aria-label="Lamp shade preview">
       <svg class="floor" viewBox="0 0 718.44 744.424" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+        <defs>
+          <radialGradient id="floor-pool" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1000" gradientTransform="translate(360 655) scale(1 0.46)">
+            <stop offset="0" stop-color="#FFC27A" stop-opacity="0.8"/>
+            <stop offset="0.25" stop-color="#FBAE66" stop-opacity="0.58"/>
+            <stop offset="0.38" stop-color="#EE9A58" stop-opacity="0.36"/>
+            <stop offset="0.54" stop-color="#DC8650" stop-opacity="0.18"/>
+            <stop offset="0.74" stop-color="#C8764C" stop-opacity="0.06"/>
+            <stop offset="1" stop-color="#B86A4C" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="floor-cast" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1000" gradientTransform="translate(360 655) scale(1 0.46)">
+            <stop offset="0.3" stop-color="#1d1213" stop-opacity="0.62"/>
+            <stop offset="0.5" stop-color="#231819" stop-opacity="0.34"/>
+            <stop offset="0.7" stop-color="#29242a" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <!-- Light on the floor: a circular pool seen in the lamp's own
+             projection, with each post throwing a shadow away from the bulb -->
+        <g class="floor-lit">
+          <ellipse cx="360" cy="655" rx="1000" ry="460" fill="url(#floor-pool)"/>
+          <g fill="url(#floor-cast)" filter="url(#fx-blur-cast)">
+            <polygon points="22,657 -641,666 -639,626 22,647"/>
+            <polygon points="20,637 -636,608 -623,569 23,628"/>
+            <polygon points="697,647 1359,626 1361,666 697,657"/>
+            <polygon points="696,628 1343,569 1356,608 699,637"/>
+            <polygon points="314,791 222,1111 125,1103 294,789"/>
+            <polygon points="412,790 551,1107 453,1114 392,791"/>
+            <polygon points="309,526 164,203 266,196 329,525"/>
+            <polygon points="392,525 457,197 559,204 412,526"/>
+          </g>
+        </g>
         <polygon class="shadow-ambient" points="0,662 352,812 718,662 362,512" fill="#08050a" filter="url(#fx-blur-wide)"/>
         <g class="shadow-contact" fill="#040205" filter="url(#fx-blur-tight)">
           <ellipse cx="16" cy="652" rx="19" ry="5"/>
@@ -817,8 +868,8 @@
           <ellipse cx="403" cy="523" rx="16" ry="4"/>
         </g>
       </svg>
-      <i class="fx floor-glow" aria-hidden="true"></i>
-      <img class="glow-ambient" src="assets/ambient-glow.svg" alt="">
+      <i class="bloom" aria-hidden="true"></i>
+      <i class="glow-ambient" aria-hidden="true"></i>
       <svg class="frame" viewBox="0 0 718.44 744.424" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
       <defs><clipPath id="fr-c0"><path d="M418.44 5.56982L400.12 14.5598L401.05 526.55L418.34 518.49L418.43 5.56982H418.44Z"/></clipPath><clipPath id="fr-c1"><path d="M388.1 8.52979L400.13 14.4798L401.06 526.55L388.1 520.54L388.1 8.52979Z"/></clipPath><clipPath id="fr-c2"><path d="M406.4 0L388 8.49L400.12 14.32L418.44 5.57L406.4 0Z"/></clipPath><clipPath id="fr-c3"><path d="M303 5.56982L321.32 14.5598L320.39 526.55L303.1 518.49L303.01 5.56982H303Z"/></clipPath><clipPath id="fr-c4"><path d="M333.34 8.52979L321.31 14.4798L320.38 526.55L333.34 520.54L333.34 8.52979Z"/></clipPath><clipPath id="fr-c5"><path d="M315.04 0L333.44 8.49L321.32 14.32L303 5.57L315.04 0Z"/></clipPath><clipPath id="fr-c6"><path d="M400.079 50.6537L400.036 61.5472L19.0822 238.164L18.9953 227.149L400.079 50.6537Z"/></clipPath><clipPath id="fr-c7"><path d="M400.08 50.6541L388.717 45.3984L30.4016 211.452V222.18L400.08 50.6541Z"/></clipPath><clipPath id="fr-c8"><path d="M18.9953 196.336L19.1082 185.407L400.948 362.432L400.783 373.3L18.9953 196.336Z"/></clipPath><clipPath id="fr-c9"><path d="M18.5436 185.155L29.8976 182.054L388.604 348.159L388.977 357.003L18.5436 185.155Z"/></clipPath><clipPath id="fr-c10"><path d="M709 187.5V191.5L329.8 369.5L329.8 357.818L709 182V187.5Z"/></clipPath><clipPath id="fr-c11"><path d="M709 182L694.1 177.5L329.8 347.5L329.8 358.68L709 182Z"/></clipPath><clipPath id="fr-c12"><path d="M665.417 197.222H651.518V578.584H665.417V197.222Z"/></clipPath><clipPath id="fr-c13"><path d="M71.6734 207.854H57.7741V579.087H71.6734V207.854Z"/></clipPath><clipPath id="fr-c14"><path d="M700.748 552.975L706.559 565.449L326.935 742.761L321.114 730.286L700.739 552.975H700.748Z"/></clipPath><clipPath id="fr-c15"><path d="M230.605 487.958L7.6325 591.932L13.9362 605.45L236.909 501.477L230.605 487.958Z"/></clipPath><clipPath id="fr-c16"><path d="M24.0002 570.475L29.8205 558L402.852 731.95L397.031 744.424L24.0002 570.475Z"/></clipPath><clipPath id="fr-c17"><path d="M321.3 60.7143L321.3 49L708.548 230.693V241.752L321.3 60.7143Z"/></clipPath><clipPath id="fr-c18"><path d="M522.529 503.579L516.332 516.869L703.721 604.25L709.918 590.96L522.529 503.579Z"/></clipPath><clipPath id="fr-c19"><path d="M30.4403 113.57L12.1203 122.56L13.0503 634.55L30.3403 626.49L30.4303 113.57H30.4403Z"/></clipPath><clipPath id="fr-c20"><path d="M0.100273 116.53L12.1303 122.48L13.0603 634.55L0.100273 628.54L0.100273 116.53Z"/></clipPath><clipPath id="fr-c21"><path d="M18.4002 108L0.000175476 116.49L12.1202 122.32L30.4402 113.57L18.4002 108Z"/></clipPath><clipPath id="fr-c22"><path d="M698.194 225.759V214.813L333.35 44.5L321.2 49L698.202 225.759H698.194Z"/></clipPath><clipPath id="fr-c23"><path d="M368 338H354V719.506L361 724L368 719.506V338Z"/></clipPath><clipPath id="fr-c24"><path d="M688 113.57L706.32 122.56L705.39 634.55L688.1 626.49L688.01 113.57H688Z"/></clipPath><clipPath id="fr-c25"><path d="M718.34 116.53L706.31 122.48L705.38 634.55L718.34 628.54L718.34 116.53Z"/></clipPath><clipPath id="fr-c26"><path d="M700.04 108L718.44 116.49L706.32 122.32L688 113.57L700.04 108Z"/></clipPath><clipPath id="fr-c27"><path d="M718.44 145.57L700.12 154.56L701.05 654.55L718.34 646.49L718.43 145.57H718.44Z"/></clipPath><clipPath id="fr-c28"><path d="M688.1 148.53L700.13 154.48L701.06 654.55L688.1 648.54L688.1 148.53Z"/></clipPath><clipPath id="fr-c29"><path d="M706.4 140L688 148.49L700.12 154.32L718.44 145.57L706.4 140Z"/></clipPath><clipPath id="fr-c30"><path d="M0 145.57L18.32 154.56L17.39 654.55L0.0999985 646.49L0.00999832 145.57H0Z"/></clipPath><clipPath id="fr-c31"><path d="M30.34 148.53L18.31 154.48L17.38 654.55L30.34 648.54L30.34 148.53Z"/></clipPath><clipPath id="fr-c32"><path d="M12.0401 140L30.4401 148.49L18.3201 154.32L0.000116348 145.57L12.0401 140Z"/></clipPath><clipPath id="fr-call"><path d="M418.44 5.56982L400.12 14.5598L401.05 526.55L418.34 518.49L418.43 5.56982H418.44Z"/><path d="M388.1 8.52979L400.13 14.4798L401.06 526.55L388.1 520.54L388.1 8.52979Z"/><path d="M406.4 0L388 8.49L400.12 14.32L418.44 5.57L406.4 0Z"/><path d="M303 5.56982L321.32 14.5598L320.39 526.55L303.1 518.49L303.01 5.56982H303Z"/><path d="M333.34 8.52979L321.31 14.4798L320.38 526.55L333.34 520.54L333.34 8.52979Z"/><path d="M315.04 0L333.44 8.49L321.32 14.32L303 5.57L315.04 0Z"/><path d="M400.079 50.6537L400.036 61.5472L19.0822 238.164L18.9953 227.149L400.079 50.6537Z"/><path d="M400.08 50.6541L388.717 45.3984L30.4016 211.452V222.18L400.08 50.6541Z"/><path d="M18.9953 196.336L19.1082 185.407L400.948 362.432L400.783 373.3L18.9953 196.336Z"/><path d="M18.5436 185.155L29.8976 182.054L388.604 348.159L388.977 357.003L18.5436 185.155Z"/><path d="M709 187.5V191.5L329.8 369.5L329.8 357.818L709 182V187.5Z"/><path d="M709 182L694.1 177.5L329.8 347.5L329.8 358.68L709 182Z"/><path d="M665.417 197.222H651.518V578.584H665.417V197.222Z"/><path d="M71.6734 207.854H57.7741V579.087H71.6734V207.854Z"/><path d="M700.748 552.975L706.559 565.449L326.935 742.761L321.114 730.286L700.739 552.975H700.748Z"/><path d="M230.605 487.958L7.6325 591.932L13.9362 605.45L236.909 501.477L230.605 487.958Z"/><path d="M24.0002 570.475L29.8205 558L402.852 731.95L397.031 744.424L24.0002 570.475Z"/><path d="M321.3 60.7143L321.3 49L708.548 230.693V241.752L321.3 60.7143Z"/><path d="M522.529 503.579L516.332 516.869L703.721 604.25L709.918 590.96L522.529 503.579Z"/><path d="M30.4403 113.57L12.1203 122.56L13.0503 634.55L30.3403 626.49L30.4303 113.57H30.4403Z"/><path d="M0.100273 116.53L12.1303 122.48L13.0603 634.55L0.100273 628.54L0.100273 116.53Z"/><path d="M18.4002 108L0.000175476 116.49L12.1202 122.32L30.4402 113.57L18.4002 108Z"/><path d="M698.194 225.759V214.813L333.35 44.5L321.2 49L698.202 225.759H698.194Z"/><path d="M368 338H354V719.506L361 724L368 719.506V338Z"/><path d="M688 113.57L706.32 122.56L705.39 634.55L688.1 626.49L688.01 113.57H688Z"/><path d="M718.34 116.53L706.31 122.48L705.38 634.55L718.34 628.54L718.34 116.53Z"/><path d="M700.04 108L718.44 116.49L706.32 122.32L688 113.57L700.04 108Z"/><path d="M718.44 145.57L700.12 154.56L701.05 654.55L718.34 646.49L718.43 145.57H718.44Z"/><path d="M688.1 148.53L700.13 154.48L701.06 654.55L688.1 648.54L688.1 148.53Z"/><path d="M706.4 140L688 148.49L700.12 154.32L718.44 145.57L706.4 140Z"/><path d="M0 145.57L18.32 154.56L17.39 654.55L0.0999985 646.49L0.00999832 145.57H0Z"/><path d="M30.34 148.53L18.31 154.48L17.38 654.55L30.34 648.54L30.34 148.53Z"/><path d="M12.0401 140L30.4401 148.49L18.3201 154.32L0.000116348 145.57L12.0401 140Z"/></clipPath>
       <linearGradient id="fr-paint0_linear_0_13" x1="434.94" y1="181.554" x2="384.656" y2="273.726" gradientUnits="userSpaceOnUse">
@@ -934,7 +985,8 @@
       <i class="fx wood-tint" aria-hidden="true"></i>
       <i class="fx wood-sheen" aria-hidden="true"><i class="sheen-spot"></i></i>
       <i class="fx wood-glow" aria-hidden="true"></i>
-      <svg class="top" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+      <div class="top">
+      <svg class="paper-fill" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
         <defs>
           <linearGradient id="top-g0" x1="185.825" y1="49.0819" x2="299.625" y2="182.428" gradientUnits="userSpaceOnUse">
             <stop stop-color="#FF7741" stop-opacity="0.8"/>
@@ -947,24 +999,53 @@
         </defs>
         <g filter="url(#fx-paper-t)">
           <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="#FCE6CD" fill-opacity="0.65"/>
-          <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#top-g0)" fill-opacity="0.2"/>
-          <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#top-g1)" fill-opacity="0.2"/>
+          <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#top-g0)" fill-opacity="0.07"/>
+          <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#top-g1)" fill-opacity="0.07"/>
         </g>
       </svg>
-      <svg class="top-lit" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+      <svg class="paper-ember" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
         <defs>
-          <radialGradient id="top-glow" cx="0.5" cy="0.52" r="0.62">
-            <stop offset="0" stop-color="#FFF1D2" stop-opacity="0.9"/>
-            <stop offset="0.4" stop-color="#FFD69C" stop-opacity="0.55"/>
-            <stop offset="0.8" stop-color="#F3A262" stop-opacity="0.18"/>
-            <stop offset="1" stop-color="#E07B3C" stop-opacity="0.05"/>
+          <radialGradient id="pt-ember" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.78" gradientTransform="matrix(276.309 -127.813 276.309 127.882 0 127.813)">
+            <stop offset="0" stop-color="#E8873C"/>
+            <stop offset="0.4" stop-color="#C9602A"/>
+            <stop offset="1" stop-color="#7A3018"/>
           </radialGradient>
         </defs>
-        <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#top-glow)" filter="url(#fx-paperlit-t)"/>
+        <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#pt-ember)" filter="url(#fx-paper-t)"/>
       </svg>
-      <svg class="top-lit fibers-lit" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+      <svg class="paper-lit" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+        <defs>
+          <radialGradient id="pt-glow" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.78" gradientTransform="matrix(276.309 -127.813 276.309 127.882 0 127.813)">
+            <stop offset="0" stop-color="#FFF4DA"/>
+            <stop offset="0.22" stop-color="#FFE7B8"/>
+            <stop offset="0.45" stop-color="#FFCF87"/>
+            <stop offset="0.68" stop-color="#F5AC5C"/>
+            <stop offset="0.88" stop-color="#DE8440"/>
+            <stop offset="1" stop-color="#C76C32"/>
+          </radialGradient>
+        </defs>
+        <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" fill="url(#pt-glow)" filter="url(#fx-paper-t)"/>
+      </svg>
+      <svg class="paper-lit fibers-lit" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
         <path d="M0 127.813L276.309 0L550.317 128.073L276.309 255.695L0 127.813Z" filter="url(#fx-fiberlit-t)"/>
       </svg>
+      <svg class="paper-shade" viewBox="0 0 550.317 255.695" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+        <defs>
+          <linearGradient id="pt-e0" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a2a12" stop-opacity="0.55"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.17"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+          <linearGradient id="pt-e1" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+          <linearGradient id="pt-e2" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+          <linearGradient id="pt-e3" x1="1" y1="0" x2="0" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+          <linearGradient id="pt-r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a1d1c" stop-opacity="0"/><stop offset="1" stop-color="#2a1d1c" stop-opacity="0.12"/></linearGradient>
+        </defs>
+        <g transform="matrix(276.309 -127.813 276.309 127.882 0 127.813)">
+          <rect width="1" height="0.11" fill="url(#pt-e0)"/>
+          <rect y="0.93" width="1" height="0.07" fill="url(#pt-e1)"/>
+          <rect width="0.07" height="1" fill="url(#pt-e2)"/>
+          <rect x="0.93" width="0.07" height="1" fill="url(#pt-e3)"/>
+          <g class="room-shade"><rect width="1" height="1" fill="url(#pt-r)"/></g>
+        </g>
+      </svg>
+      </div>
       <div class="panel-left">
         <svg class="paper-fill" viewBox="0 0 282.764 487.779" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
           <defs>
@@ -975,22 +1056,50 @@
           </defs>
           <g filter="url(#fx-paper-l)">
             <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" fill="#FCE6CD" fill-opacity="0.65"/>
-            <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" fill="url(#pl-g0)" fill-opacity="0.2"/>
+            <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" fill="url(#pl-g0)" fill-opacity="0.07"/>
           </g>
+        </svg>
+        <svg class="paper-ember" viewBox="0 0 282.764 487.779" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+          <defs>
+            <radialGradient id="pl-ember" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.56" r="0.78" gradientTransform="matrix(282.764 130.74 0 356.6 0 0)">
+              <stop offset="0" stop-color="#E8873C"/>
+              <stop offset="0.4" stop-color="#C9602A"/>
+              <stop offset="1" stop-color="#7A3018"/>
+            </radialGradient>
+          </defs>
+          <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" fill="url(#pl-ember)" filter="url(#fx-paper-l)"/>
         </svg>
         <svg class="paper-lit" viewBox="0 0 282.764 487.779" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
           <defs>
-            <radialGradient id="pl-glow" cx="0.6" cy="0.6" r="0.72">
-              <stop offset="0" stop-color="#FFF1D2" stop-opacity="0.95"/>
-              <stop offset="0.38" stop-color="#FFD69C" stop-opacity="0.6"/>
-              <stop offset="0.78" stop-color="#F3A262" stop-opacity="0.2"/>
-              <stop offset="1" stop-color="#E07B3C" stop-opacity="0.06"/>
+            <radialGradient id="pl-glow" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.56" r="0.78" gradientTransform="matrix(282.764 130.74 0 356.6 0 0)">
+              <stop offset="0" stop-color="#FFF4DA"/>
+              <stop offset="0.22" stop-color="#FFE7B8"/>
+              <stop offset="0.45" stop-color="#FFCF87"/>
+              <stop offset="0.68" stop-color="#F5AC5C"/>
+              <stop offset="0.88" stop-color="#DE8440"/>
+              <stop offset="1" stop-color="#C76C32"/>
             </radialGradient>
           </defs>
-          <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" fill="url(#pl-glow)" filter="url(#fx-paperlit-l)"/>
+          <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" fill="url(#pl-glow)" filter="url(#fx-paper-l)"/>
         </svg>
         <svg class="paper-lit fibers-lit" viewBox="0 0 282.764 487.779" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
           <path d="M0 0L282.764 130.74L281.895 487.779L0 356.17V0Z" filter="url(#fx-fiberlit-l)"/>
+        </svg>
+        <svg class="paper-shade" viewBox="0 0 282.764 487.779" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+          <defs>
+            <linearGradient id="pl-e0" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a2a12" stop-opacity="0.55"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.17"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pl-e1" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pl-e2" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pl-e3" x1="1" y1="0" x2="0" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pl-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1d1c" stop-opacity="0"/><stop offset="1" stop-color="#2a1d1c" stop-opacity="0.18"/></linearGradient>
+          </defs>
+          <g transform="matrix(282.764 130.74 0 356.6 0 0)">
+            <rect width="1" height="0.11" fill="url(#pl-e0)"/>
+            <rect y="0.93" width="1" height="0.07" fill="url(#pl-e1)"/>
+            <rect width="0.07" height="1" fill="url(#pl-e2)"/>
+            <rect x="0.93" width="0.07" height="1" fill="url(#pl-e3)"/>
+            <g class="room-shade"><rect width="1" height="1" fill="url(#pl-r)"/></g>
+          </g>
         </svg>
         <img class="flower" src="" alt="Custom drawing on left panel" style="display:none;">
       </div>
@@ -1004,26 +1113,54 @@
           </defs>
           <g filter="url(#fx-paper-r)">
             <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" fill="#FCE6CD" fill-opacity="0.65"/>
-            <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" fill="url(#pr-g0)" fill-opacity="0.2"/>
+            <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" fill="url(#pr-g0)" fill-opacity="0.07"/>
           </g>
+        </svg>
+        <svg class="paper-ember" viewBox="0 0 283.998 487.813" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+          <defs>
+            <radialGradient id="pr-ember" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.56" r="0.78" gradientTransform="matrix(283.998 -132.078 0 355.5 0 132.078)">
+              <stop offset="0" stop-color="#E8873C"/>
+              <stop offset="0.4" stop-color="#C9602A"/>
+              <stop offset="1" stop-color="#7A3018"/>
+            </radialGradient>
+          </defs>
+          <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" fill="url(#pr-ember)" filter="url(#fx-paper-r)"/>
         </svg>
         <svg class="paper-lit" viewBox="0 0 283.998 487.813" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
           <defs>
-            <radialGradient id="pr-glow" cx="0.4" cy="0.6" r="0.72">
-              <stop offset="0" stop-color="#FFF1D2" stop-opacity="0.95"/>
-              <stop offset="0.38" stop-color="#FFD69C" stop-opacity="0.6"/>
-              <stop offset="0.78" stop-color="#F3A262" stop-opacity="0.2"/>
-              <stop offset="1" stop-color="#E07B3C" stop-opacity="0.06"/>
+            <radialGradient id="pr-glow" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.56" r="0.78" gradientTransform="matrix(283.998 -132.078 0 355.5 0 132.078)">
+              <stop offset="0" stop-color="#FFF4DA"/>
+              <stop offset="0.22" stop-color="#FFE7B8"/>
+              <stop offset="0.45" stop-color="#FFCF87"/>
+              <stop offset="0.68" stop-color="#F5AC5C"/>
+              <stop offset="0.88" stop-color="#DE8440"/>
+              <stop offset="1" stop-color="#C76C32"/>
             </radialGradient>
           </defs>
-          <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" fill="url(#pr-glow)" filter="url(#fx-paperlit-r)"/>
+          <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" fill="url(#pr-glow)" filter="url(#fx-paper-r)"/>
         </svg>
         <svg class="paper-lit fibers-lit" viewBox="0 0 283.998 487.813" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
           <path d="M283.998 0L0 132.078V487.813L283.998 355.336V0Z" filter="url(#fx-fiberlit-r)"/>
         </svg>
+        <svg class="paper-shade" viewBox="0 0 283.998 487.813" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+          <defs>
+            <linearGradient id="pr-e0" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a2a12" stop-opacity="0.55"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.17"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pr-e1" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pr-e2" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pr-e3" x1="1" y1="0" x2="0" y2="0"><stop stop-color="#5a2a12" stop-opacity="0.4"/><stop offset="0.4" stop-color="#5a2a12" stop-opacity="0.12"/><stop offset="1" stop-color="#5a2a12" stop-opacity="0"/></linearGradient>
+            <linearGradient id="pr-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1d1c" stop-opacity="0.14"/><stop offset="1" stop-color="#2a1d1c" stop-opacity="0.34"/></linearGradient>
+            <linearGradient id="pr-p" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a1d1c" stop-opacity="0"/><stop offset="0.35" stop-color="#2a1d1c" stop-opacity="0.34"/><stop offset="0.6" stop-color="#2a1d1c" stop-opacity="0.3"/><stop offset="1" stop-color="#2a1d1c" stop-opacity="0"/></linearGradient>
+          </defs>
+          <g transform="matrix(283.998 -132.078 0 355.5 0 132.078)">
+            <rect width="1" height="0.11" fill="url(#pr-e0)"/>
+            <rect y="0.93" width="1" height="0.07" fill="url(#pr-e1)"/>
+            <rect width="0.07" height="1" fill="url(#pr-e2)"/>
+            <rect x="0.93" width="0.07" height="1" fill="url(#pr-e3)"/>
+            <g class="room-shade"><rect width="1" height="1" fill="url(#pr-r)"/><rect x="0.1" width="0.16" height="1" fill="url(#pr-p)"/></g>
+          </g>
+        </svg>
         <img class="flower" src="assets/flower.svg" alt="Flower design on lamp shade">
       </div>
-      <img class="warm-lighting" src="assets/warm-lighting.svg" alt="">
       <!-- Corner rails, centre post and side posts redrawn above the paper
            (same geometry and filters as .frame, so they sit exactly on it). -->
       <div class="frame-front">
@@ -1076,6 +1213,7 @@
       <path d="M12.0401 140L30.4401 148.49L18.3201 154.32L0.000116348 145.57L12.0401 140Z" fill="#97736C"/>
       </g>
       <g class="wood-grain"><g clip-path="url(#fr-c30)"><rect x="-3" y="142.6" width="24.3" height="515" filter="url(#fx-grain-v)"/></g><g clip-path="url(#fr-c31)"><rect x="14.4" y="145.5" width="19" height="512" filter="url(#fx-grain-v)"/></g></g></g>
+      <path class="wood-face" d="M718.44 145.57L700.12 154.56L701.05 654.55L718.34 646.49Z"/><path class="wood-face" d="M30.34 148.53L18.31 154.48L17.38 654.55L30.34 648.54Z"/><path class="wood-arris" d="M700.1 155L701 654"/><path class="wood-arris" d="M18.3 155L17.4 654"/>
       <rect class="wood-tone" clip-path="url(#ff-call)" x="0" y="0" width="718.44" height="744.424" filter="url(#fx-tone)"/>
       </g>
         </svg>
@@ -1098,7 +1236,7 @@
         <path d="M0.100098 8.52979L12.1301 14.4798L13.0601 514.55L0.100098 508.54L0.100098 8.52979Z" fill="#491A0B"/>
         <path d="M18.4 0L0 8.49L12.12 14.32L30.44 5.57L18.4 0Z" fill="#97736C"/>
         </g>
-        <g class="wood-grain"><g clip-path="url(#pa-c0)"><rect x="9.1" y="2.6" width="24.3" height="515" filter="url(#fx-grain-pa)"/></g><g clip-path="url(#pa-c1)"><rect x="-2.9" y="5.5" width="19" height="512" filter="url(#fx-grain-pa)"/></g></g><rect class="wood-tone" clip-path="url(#pa-call)" x="0" y="0" width="30.4401" height="514.55" filter="url(#fx-tone-pa)"/>
+        <g class="wood-grain"><g clip-path="url(#pa-c0)"><rect x="9.1" y="2.6" width="24.3" height="515" filter="url(#fx-grain-pa)"/></g><g clip-path="url(#pa-c1)"><rect x="-2.9" y="5.5" width="19" height="512" filter="url(#fx-grain-pa)"/></g></g><path class="wood-face" d="M0.1 8.53L12.13 14.48L13.06 514.55L0.1 508.54Z"/><path class="wood-arris" d="M12.1 15L13 514"/><rect class="wood-tone" clip-path="url(#pa-call)" x="0" y="0" width="30.4401" height="514.55" filter="url(#fx-tone-pa)"/>
         </g>
         </svg>
         <i class="fx wood-tint" aria-hidden="true"></i>
@@ -1120,7 +1258,7 @@
         <path d="M0.100098 8.52979L12.1301 14.4798L13.0601 514.55L0.100098 508.54L0.100098 8.52979Z" fill="#491A0B"/>
         <path d="M18.4 0L0 8.49L12.12 14.32L30.44 5.57L18.4 0Z" fill="#97736C"/>
         </g>
-        <g class="wood-grain"><g clip-path="url(#pb-c0)"><rect x="9.1" y="2.6" width="24.3" height="515" filter="url(#fx-grain-pb)"/></g><g clip-path="url(#pb-c1)"><rect x="-2.9" y="5.5" width="19" height="512" filter="url(#fx-grain-pb)"/></g></g><rect class="wood-tone" clip-path="url(#pb-call)" x="0" y="0" width="30.4401" height="514.55" filter="url(#fx-tone-pb)"/>
+        <g class="wood-grain"><g clip-path="url(#pb-c0)"><rect x="9.1" y="2.6" width="24.3" height="515" filter="url(#fx-grain-pb)"/></g><g clip-path="url(#pb-c1)"><rect x="-2.9" y="5.5" width="19" height="512" filter="url(#fx-grain-pb)"/></g></g><path class="wood-face" d="M30.44 5.57L12.12 14.56L13.05 514.55L30.34 506.49Z"/><path class="wood-arris" d="M12.1 15L13 514"/><rect class="wood-tone" clip-path="url(#pb-call)" x="0" y="0" width="30.4401" height="514.55" filter="url(#fx-tone-pb)"/>
         </g>
         </svg>
         <i class="fx wood-tint" aria-hidden="true"></i>
