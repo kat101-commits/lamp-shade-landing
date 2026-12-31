@@ -31,7 +31,7 @@
     overflow: auto;
     display: flex;
     align-items: flex-start;
-    justify-content: center;
+    justify-content: safe center;
   }
 
   .scale-outer {
@@ -123,62 +123,48 @@
      shrinks or overflows the pill at small scales. */
   .toolbar {
     position: absolute;
-    height: 102px;
+    height: 67px;
     display: flex;
     align-items: center;
-    gap: 24px;
-    padding: 0 24px;
-    background: rgba(239, 239, 239, 0.5);
-    border: 1px solid #fff;
-    border-radius: 1000px;
+    background: rgba(239, 239, 239, 0.3);
+    border: 1px solid #cacaca;
+    border-radius: 8px;
+    /* clip, not hidden: hidden lets focus scroll the bar to show the whole pencil */
+    overflow: clip;
     white-space: nowrap;
   }
 
   .toolbar-divider {
     align-self: stretch;
+    flex-shrink: 0;
     width: 1px;
-    margin: 14px 0;
-    background: #fff;
+    margin: 0 -0.5px;
+    background: #cacaca;
   }
 
-  .tool-btn {
-    height: 90px;
-    width: auto;
+  .toolbar button {
+    flex-shrink: 0;
     padding: 0;
-    background: none;
-    border: none;
     cursor: pointer;
-    opacity: 0.65;
-    transition: opacity 0.2s ease, transform 0.2s ease;
   }
 
-  .tool-btn img {
-    display: block;
-    height: 100%;
-    width: auto;
-  }
-
-  .tool-btn.active {
-    opacity: 1;
-    transform: scale(1.08);
+  .toolbar button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
   }
 
   .brush-group {
     display: flex;
     align-items: center;
-    gap: 20px;
-    border: 0.8px solid #e8e8e8;
-    border-radius: 6.4px;
-    padding: 8px 20px;
+    gap: 24px;
+    padding: 0 24px;
   }
 
   .brush-btn {
     width: 40px;
     height: 40px;
-    padding: 0;
     background: none;
     border: none;
-    cursor: pointer;
   }
 
   .brush-btn img {
@@ -187,27 +173,55 @@
     height: 100%;
   }
 
-  .color-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 32px);
-    gap: 8px 24px;
+  /* Pencil and eraser stand in the bar, cut off by its bottom edge.
+     The one not in use sinks a little. */
+  .tool-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 32px;
+    height: 100%;
+    padding: 12px 40px 0;
+  }
+
+  .tool-btn {
+    position: relative;
+    background: none;
+    border: none;
+    transform: translateY(10px);
+    transition: transform 0.2s ease;
+  }
+
+  .tool-btn.pencil { width: 26.131px; height: 101.152px; }
+  .tool-btn.eraser { width: 29.189px; height: 93.649px; }
+
+  .tool-btn img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    max-width: none;
+  }
+
+  /* The eraser's file is wider than its slot: it includes a soft shadow */
+  .tool-btn.eraser img { left: -3.234px; }
+
+  .tool-btn:hover { transform: translateY(5px); }
+  .tool-btn.active { transform: none; }
+
+  .color-row {
+    display: flex;
+    gap: 16px;
+    padding: 0 24px;
   }
 
   .color-swatch {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    padding: 0;
-    cursor: pointer;
-    border: 2px solid transparent;
-    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
-    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    border: none;
   }
 
-  .color-swatch.active {
-    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff;
-    transform: scale(1.05);
-  }
+  .color-swatch.active { border: 2px solid #fff; }
 </style>
 </head>
 <body>
@@ -246,19 +260,21 @@
 
         <div class="toolbar-divider"></div>
 
-        <button class="tool-btn pencil" id="toolPencil" type="button" aria-label="Pencil">
-          <img src="assets/tool-pencil.svg" alt="">
-        </button>
-        <button class="tool-btn eraser" id="toolEraser" type="button" aria-label="Eraser">
-          <img src="assets/tool-eraser.svg" alt="">
-        </button>
+        <div class="tool-group">
+          <button class="tool-btn pencil" id="toolPencil" type="button" aria-label="Pencil">
+            <img src="assets/tool-pencil.svg" alt="">
+          </button>
+          <button class="tool-btn eraser" id="toolEraser" type="button" aria-label="Eraser">
+            <img src="assets/tool-eraser.svg" alt="">
+          </button>
+        </div>
 
         <div class="toolbar-divider"></div>
 
-        <div class="color-grid">
+        <div class="color-row">
           <button class="color-swatch" style="background:#ff0000" data-color="#ff0000" aria-label="Red"></button>
           <button class="color-swatch" style="background:#ff9500" data-color="#ff9500" aria-label="Orange"></button>
-          <button class="color-swatch" style="background:#fff600" data-color="#fff600" aria-label="Yellow"></button>
+          <button class="color-swatch" style="background:#fff700" data-color="#fff700" aria-label="Yellow"></button>
           <button class="color-swatch" style="background:#018003" data-color="#018003" aria-label="Green"></button>
           <button class="color-swatch" style="background:#005cdd" data-color="#005cdd" aria-label="Blue"></button>
           <button class="color-swatch" style="background:#9600ae" data-color="#9600ae" aria-label="Purple"></button>
@@ -276,12 +292,11 @@
   const scaleWrap = document.getElementById('scaleWrap');
   const toolbar = document.getElementById('toolbar');
 
-  // Design-space origin of the toolbar (matches its old left/top inside
-  // the 1440x1024 frame) -- its position tracks the scale, but the
-  // toolbar's own size and everything inside it stay fixed, so nothing
-  // shrinks below a tappable size or overflows the pill.
-  const TOOLBAR_X = 393;
-  const TOOLBAR_Y = 873;
+  // The toolbar is centred under the canvases. Its top edge tracks the
+  // scale, but its own size and everything inside it stay fixed, so nothing
+  // shrinks below a tappable size. If it's wider than the composition it
+  // starts at the left edge and scrolls.
+  const TOOLBAR_Y = 888;
 
   function applyScale() {
     const factor = Math.max(
@@ -291,7 +306,7 @@
     scaleWrap.style.transform = `scale(${factor})`;
     scaleOuter.style.width = (DESIGN_W * factor) + 'px';
     scaleOuter.style.height = (DESIGN_H * factor) + 'px';
-    toolbar.style.left = (TOOLBAR_X * factor) + 'px';
+    toolbar.style.left = Math.max(0, (DESIGN_W * factor - toolbar.offsetWidth) / 2) + 'px';
     toolbar.style.top = (TOOLBAR_Y * factor) + 'px';
   }
 

@@ -1,10 +1,28 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="36.643" height="141.844" viewBox="0 0 36.643 141.844" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="26.1309" height="101.152" viewBox="0 0 26.1309 101.152" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="Group 23">
-<path id="Polygon 2" d="M36.5491 57.3286L20.5744 7.08582C19.8759 4.88882 16.7671 4.88882 16.0686 7.08582L0.0939335 57.3286L0 57.6241V141.844H36.643V57.6241L36.5491 57.3286Z" fill="#FFF3E0"/>
-<path id="Polygon 1" d="M17.199 3.40254C17.5561 2.32028 19.087 2.32028 19.444 3.40254L23.4399 15.5143H13.2032L17.199 3.40254Z" fill="#400505"/>
-<path id="Rectangle 64" d="M24.8227 58.5108C24.8227 56.8786 22.0444 55.5557 18.617 55.5557C15.1897 55.5557 12.4113 56.8786 12.4113 58.5108C12.4113 56.8786 9.63302 55.5557 6.20567 55.5557C2.77832 55.5557 0 56.8786 0 58.5108V141.844H36.643V58.5108C36.643 56.8786 33.997 55.5557 30.7328 55.5557C27.4687 55.5557 24.8227 56.8786 24.8227 58.5108Z" fill="#FFB833"/>
-<path id="Vector 13" d="M24.8226 58.511L24.2316 132.979" stroke="#BD823A" stroke-width="0.591016" stroke-linecap="round"/>
-<path id="Vector 14" d="M12.4113 58.511V132.979" stroke="#BD823A" stroke-width="0.591016" stroke-linecap="round"/>
-<rect id="Rectangle 62" y="70.9223" width="36.643" height="3.5461" fill="#400505"/>
+<g id="Polygon 2">
+<use xlink:href="#stroke0_0_43" fill="#FFF3E0"/>
+<use xlink:href="#stroke0_0_43" fill="url(#paint0_radial_0_43)" fill-opacity="0.2"/>
 </g>
+<path id="Polygon 1" d="M12.2653 2.42658C12.52 1.6548 13.6117 1.6548 13.8663 2.42658L16.7158 11.0637H9.41584L12.2653 2.42658Z" fill="#260101"/>
+<g id="Rectangle 64">
+<use xlink:href="#stroke1_0_43" fill="#FFB833"/>
+<use xlink:href="#stroke1_0_43" fill="url(#paint1_linear_0_43)" fill-opacity="0.2"/>
+</g>
+<path id="Vector 13" d="M17.702 40.8841L17.2805 93.9888" stroke-width="0.168106" stroke-linecap="round" stroke="#BD823A"/>
+<path id="Vector 14" d="M8.84962 40.8841V93.9888" stroke-width="0.168106" stroke-linecap="round" stroke="#BD823A"/>
+<path id="Rectangle 62" d="M0 53.6218C10.1545 53.0617 15.8929 53.062 26.1309 53.6218V51.093C15.9232 50.4485 10.2065 50.3574 0 51.093V53.6218Z" fill="#400505"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_43" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13.0282 10.5068) rotate(89.1575) scale(28.5811 46.1286)">
+<stop offset="0.370192" stop-color="#FCE8B7" stop-opacity="0"/>
+<stop offset="1" stop-color="#CBB784"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_43" x1="26.0564" y1="70.6034" x2="-2.52783e-06" y2="64.7197" gradientUnits="userSpaceOnUse">
+<stop/>
+<stop offset="1" stop-color="#FFB833"/>
+</linearGradient>
+<path id="stroke0_0_43" d="M26.0639 40.8824L14.672 5.05326C14.1739 3.48654 11.957 3.48654 11.4588 5.05326L0.0669858 40.8824L0 41.0931V101.152H26.1309V41.0931L26.0639 40.8824Z"/>
+<path id="stroke1_0_43" d="M17.7016 40.8831C17.7016 39.7191 15.7203 38.7758 13.2762 38.7758C10.8321 38.7758 8.85078 39.7191 8.85078 40.8831C8.85078 39.7191 6.8695 39.6163 4.42539 39.6163C1.98128 39.6163 0 40.5596 0 41.7236V101.15H26.1309V41.7236C26.1309 40.5596 24.2439 39.6163 21.9162 39.6163C19.5885 39.6163 17.7016 39.7191 17.7016 40.8831Z"/>
+</defs>
 </svg>
